@@ -1,3 +1,7 @@
+/** Season the scouting app opens to (FTC API season start year). */
+export const CURRENT_SEASON = '2026'
+export const NOVA_PYRA_TEAM = '25619'
+
 // ── Shared types ─────────────────────────────────────────────────────────────
 
 export type PitFieldType = 'select' | 'text' | 'number' | 'rating'

@@ -301,7 +301,7 @@ export function MatchScoutSheet({
       </div>
 
       {/* Fields */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
+      <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-3">
         {restoredDraft && (
           <p className="text-[11px] text-amber-400/80 -mb-1">
             Restored unsaved counts from this device. <button onClick={discardDraft} className="underline">Discard</button>
@@ -366,7 +366,7 @@ function FieldControl({
 }) {
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
-      <div className="mb-2.5">
+      <div className="mb-2">
         <p className="text-sm font-semibold text-zinc-200">{field.label}</p>
         {field.hint && <p className="text-[11px] text-zinc-500">{field.hint}</p>}
       </div>
@@ -378,7 +378,7 @@ function FieldControl({
             <button
               onClick={() => { if (n > 0) { onChange(n - 1); buzz() } }}
               disabled={n <= 0}
-              className="w-16 h-20 rounded-lg border border-zinc-700 bg-zinc-800 text-3xl font-bold text-zinc-300 active:bg-zinc-700 disabled:opacity-30 select-none touch-manipulation"
+              className="w-16 h-16 rounded-lg border border-zinc-700 bg-zinc-800 text-3xl font-bold text-zinc-300 active:bg-zinc-700 disabled:opacity-30 select-none touch-manipulation"
               aria-label={`Subtract one from ${field.label}`}
             >
               −
@@ -393,12 +393,12 @@ function FieldControl({
                 onChange(v)
               }}
               onFocus={e => e.target.select()}
-              className="w-20 h-20 rounded-lg bg-zinc-950 border border-zinc-800 text-center text-4xl font-mono font-bold text-zinc-100 focus:outline-none focus:border-sky-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-20 h-16 rounded-lg bg-zinc-950 border border-zinc-800 text-center text-3xl font-mono font-bold text-zinc-100 focus:outline-none focus:border-sky-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               aria-label={field.label}
             />
             <button
               onClick={() => { onChange(n + 1); buzz() }}
-              className={`flex-1 h-20 rounded-lg ${accentSolid} text-4xl font-bold active:brightness-125 select-none touch-manipulation`}
+              className={`flex-1 h-16 rounded-lg ${accentSolid} text-4xl font-bold active:brightness-125 select-none touch-manipulation`}
               aria-label={`Add one to ${field.label}`}
             >
               +
@@ -413,7 +413,7 @@ function FieldControl({
             <button
               key={String(opt)}
               onClick={() => { onChange(value === opt ? null : opt); buzz() }}
-              className={`h-14 rounded-lg border text-base font-semibold transition-colors touch-manipulation ${
+              className={`h-12 rounded-lg border text-base font-semibold transition-colors touch-manipulation ${
                 value === opt
                   ? opt
                     ? 'bg-green-600/25 border-green-500/60 text-green-300'

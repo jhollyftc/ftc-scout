@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { ftc } from '@/lib/ftc-client'
 import EventNav from './EventNav'
 import TeamHighlight from './TeamHighlight'
+import { DataGate } from '@/components/DataGate'
 
 export default async function EventLayout({
   params,
@@ -23,12 +24,13 @@ export default async function EventLayout({
   }
 
   return (
+    <DataGate>
     <div className="min-h-screen">
       <header className="border-b border-zinc-800 bg-zinc-900/80 backdrop-blur sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-4 pt-3 pb-0">
           <div className="flex items-center gap-3 mb-3">
             <Link
-              href="/"
+              href="/data"
               className="text-zinc-500 hover:text-zinc-200 transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -47,5 +49,6 @@ export default async function EventLayout({
       </header>
       <main className="max-w-6xl mx-auto px-4 py-6">{children}</main>
     </div>
+    </DataGate>
   )
 }
