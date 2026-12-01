@@ -7,7 +7,7 @@ export interface TeamOPR {
   teleop: number
 }
 
-function solveLeastSquares(M: number[][], b: number[]): number[] {
+export function solveLeastSquares(M: number[][], b: number[]): number[] {
   const n = M[0].length
   const rows = M.length
 

@@ -69,6 +69,8 @@ export interface SeasonConfig {
   /** Metric used for default sorting, pick-list badge and nOPR calibration. */
   primaryMetric: string
   pitFields: PitField[]
+  /** Season has the official-data partner model (Partners tab, scout accuracy check). */
+  partnerModel?: boolean
 }
 
 // ── Metric helpers ───────────────────────────────────────────────────────────
@@ -140,19 +142,29 @@ function topChoice(key: string, label: string, short: string): ScoutMetric {
 // NECTAR counts as 1.6 POLLEN toward a TIP. TIPs are alliance-level, so a
 // robot's "TIP share" is the weight it launched divided by the TIP weight.
 
-const POLLEN_GRAMS = 25
-const NECTAR_GRAMS = 40
-const TIP_GRAMS = 8 * POLLEN_GRAMS
-const TIP_POINTS = 20
+export const POLLEN_GRAMS = 25
+export const NECTAR_GRAMS = 40
+export const TIP_GRAMS = 8 * POLLEN_GRAMS
+export const TIP_POINTS = 20
+/** Weight already in the upward CELL at match start. 3 NECTAR are staged in a
+ *  CELL (field data); if that's the upward one, set this to 3 × 40 = 120.
+ *  The Scout accuracy check shows a steady gap if this is wrong. */
+export const START_CELL_GRAMS = 0
 
-function tipShare(e: MatchScoutEntry): number | null {
+/** Grams this robot launched into the CELL (auto + teleop), or null if not recorded. */
+export function entryGrams(e: MatchScoutEntry): number | null {
   const counts = [e.autoPollen, e.teleopPollen, e.autoNectar, e.teleopNectar].map(num)
   if (counts.every(c => c === null)) return null
   const [ap, tp, an, tn] = counts.map(c => c ?? 0)
-  return ((ap + tp) * POLLEN_GRAMS + (an + tn) * NECTAR_GRAMS) / TIP_GRAMS
+  return (ap + tp) * POLLEN_GRAMS + (an + tn) * NECTAR_GRAMS
 }
 
-function leaveParkPts(e: MatchScoutEntry): number | null {
+function tipShare(e: MatchScoutEntry): number | null {
+  const g = entryGrams(e)
+  return g === null ? null : g / TIP_GRAMS
+}
+
+export function leaveParkPts(e: MatchScoutEntry): number | null {
   const parts = [num(e.leave), num(e.autoPark), num(e.teleopPark)]
   if (parts.every(p => p === null)) return null
   return (parts[0] ?? 0) * 3 + (parts[1] ?? 0) * 5 + (parts[2] ?? 0) * 5
@@ -258,6 +270,7 @@ export const SEASON_CONFIGS: Record<string, SeasonConfig> = {
       },
     ],
     primaryMetric: 'estPts',
+    partnerModel: true,
     pitFields: [
       {
         key: 'drivetrain',

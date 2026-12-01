@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { Shield } from 'lucide-react'
 import { useScoutMode } from '@/lib/scout-mode'
+import { getSeasonConfig } from '@/lib/season-config'
 
 const TABS = [
   { label: 'Teams', suffix: '/teams' },
@@ -49,7 +50,12 @@ export default function EventNav({
         <span className="text-[10px] text-amber-400 font-medium shrink-0">Admin</span>
       )}
       <nav className="flex gap-1 overflow-x-auto">
-        {[...TABS, ...(isScout ? SCOUT_TABS : [])].map(tab => {
+        {[
+          ...TABS.slice(0, 4),
+          ...(getSeasonConfig(season).partnerModel ? [{ label: 'Partners', suffix: '/partners' }] : []),
+          ...TABS.slice(4),
+          ...(isScout ? SCOUT_TABS : []),
+        ].map(tab => {
           const href = `${base}${tab.suffix}`
           const active = pathname === href || pathname.startsWith(href + '/')
           const isScoutTab = tab.suffix === '/scout'

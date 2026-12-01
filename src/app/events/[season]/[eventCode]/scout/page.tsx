@@ -12,6 +12,7 @@ import {
   type SeasonConfig, type MetricResult,
 } from '@/lib/season-config'
 import { MatchScoutSheet } from '@/components/MatchScoutSheet'
+import { AccuracyView } from './AccuracyView'
 import type { HybridScheduleResponse, HybridMatch, RankingsResponse } from '@/lib/ftc-client'
 import type { MatchScoutEntry } from '@/app/api/match-scout/[season]/[eventCode]/[matchNumber]/[teamNumber]/route'
 import type { MatchScoutEntryWithMatch } from '@/app/api/match-scout/[season]/[eventCode]/route'
@@ -932,7 +933,7 @@ export default function ScoutPage({
   const schedule = data?.schedule ?? []
   const nextMatchNumber = schedule.find(m => m.scoreRedFinal === null)?.matchNumber ?? schedule[0]?.matchNumber ?? 1
   const [selectedMatch, setSelectedMatch] = useState<number | null>(matchParam)
-  const [view, setView] = useState<'match' | 'board' | 'alliance'>('match')
+  const [view, setView] = useState<'match' | 'board' | 'accuracy' | 'alliance'>('match')
 
   useEffect(() => {
     if (selectedMatch === null && nextMatchNumber) setSelectedMatch(nextMatchNumber)
@@ -951,10 +952,10 @@ export default function ScoutPage({
   if (!schedule.length) return <p className="text-zinc-500 text-sm py-12 text-center">No matches scheduled yet.</p>
 
   return (
-    <div className={view === 'board' ? '' : 'max-w-4xl'}>
+    <div className={view === 'board' || view === 'accuracy' ? '' : 'max-w-4xl'}>
       {/* View toggle */}
       <div className="flex gap-1 mb-6 bg-zinc-900 border border-zinc-800 rounded-lg p-1 w-fit">
-        {(['match', 'board', 'alliance'] as const).map(v => (
+        {(config.partnerModel ? ['match', 'board', 'accuracy', 'alliance'] as const : ['match', 'board', 'alliance'] as const).map(v => (
           <button
             key={v}
             onClick={() => setView(v)}
@@ -962,12 +963,14 @@ export default function ScoutPage({
               view === v ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
             }`}
           >
-            {v === 'match' ? 'Match Scout' : v === 'board' ? 'Scout Board' : 'Alliance'}
+            {v === 'match' ? 'Match Scout' : v === 'board' ? 'Scout Board' : v === 'accuracy' ? 'Accuracy' : 'Alliance'}
           </button>
         ))}
       </div>
 
-      {view === 'alliance' ? (
+      {view === 'accuracy' ? (
+        <AccuracyView season={season} eventCode={eventCode} schedule={schedule} allMatchScout={allMatchScout} />
+      ) : view === 'alliance' ? (
         <PickListView season={season} eventCode={eventCode} schedule={schedule} />
       ) : view === 'board' ? (
         <ScoutBoard season={season} eventCode={eventCode} schedule={schedule} allMatchScout={allMatchScout} />
