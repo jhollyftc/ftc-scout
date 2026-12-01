@@ -7,29 +7,11 @@ import useSWR from 'swr'
 import { Shield } from 'lucide-react'
 import { useScoutMode } from '@/lib/scout-mode'
 import { calculateOPR } from '@/lib/opr'
+import { getSeasonConfig, summarize, latestNote } from '@/lib/season-config'
 import type { HybridScheduleResponse, RankingsResponse } from '@/lib/ftc-client'
 import type { MatchScoutEntryWithMatch } from '@/app/api/match-scout/[season]/[eventCode]/route'
 
 const fetcher = (url: string) => fetch(url).then(r => r.json())
-
-function avg(vals: (number | null)[]): number | null {
-  const nums = vals.filter((v): v is number => v !== null)
-  return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null
-}
-
-function topEndgame(entries: MatchScoutEntryWithMatch[]): string | null {
-  const counts: Record<string, number> = {}
-  for (const e of entries) {
-    if (e.endgame && e.endgame !== 'None') counts[e.endgame] = (counts[e.endgame] ?? 0) + 1
-  }
-  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-}
-
-function latestNote(entries: MatchScoutEntryWithMatch[]): string | null {
-  return [...entries]
-    .filter(e => e.notes?.trim())
-    .sort((a, b) => new Date(b.scoutedAt).getTime() - new Date(a.scoutedAt).getTime())[0]?.notes ?? null
-}
 
 type Winner = 'a' | 'b' | null
 
@@ -115,12 +97,9 @@ export default function ComparePage({
 
   const entriesA = allMatchScout?.[teamA] ?? []
   const entriesB = allMatchScout?.[teamB] ?? []
-  const avgAutoA = avg(entriesA.map(e => e.autoRating))
-  const avgAutoB = avg(entriesB.map(e => e.autoRating))
-  const avgTeleopA = avg(entriesA.map(e => e.teleopRating))
-  const avgTeleopB = avg(entriesB.map(e => e.teleopRating))
-  const avgRatingA = avg([avgAutoA, avgTeleopA])
-  const avgRatingB = avg([avgAutoB, avgTeleopB])
+  const seasonConfig = getSeasonConfig(season)
+  const metricsA = summarize(seasonConfig, entriesA)
+  const metricsB = summarize(seasonConfig, entriesB)
   const noteA = latestNote(entriesA)
   const noteB = latestNote(entriesB)
 
@@ -166,34 +145,17 @@ export default function ComparePage({
 
   if (isScout) {
     rows.push(
-      {
-        label: 'Scout Auto',
-        a: avgAutoA?.toFixed(1) ?? '—',
-        b: avgAutoB?.toFixed(1) ?? '—',
-        winner: win(avgAutoA, avgAutoB),
-        scoutOnly: true,
-        dividerBefore: true,
-      },
-      {
-        label: 'Scout Teleop',
-        a: avgTeleopA?.toFixed(1) ?? '—',
-        b: avgTeleopB?.toFixed(1) ?? '—',
-        winner: win(avgTeleopA, avgTeleopB),
-        scoutOnly: true,
-      },
-      {
-        label: 'Avg Rating',
-        a: avgRatingA?.toFixed(2) ?? '—',
-        b: avgRatingB?.toFixed(2) ?? '—',
-        winner: win(avgRatingA, avgRatingB),
-        scoutOnly: true,
-      },
-      {
-        label: 'Top Endgame',
-        a: topEndgame(entriesA) ?? '—',
-        b: topEndgame(entriesB) ?? '—',
-        scoutOnly: true,
-      },
+      ...metricsA.map((m, i): CompareRow => {
+        const b = metricsB[i]
+        return {
+          label: m.metric.short === m.metric.label ? m.metric.label : `Scout ${m.metric.short}`,
+          a: m.display,
+          b: b.display,
+          winner: typeof m.value === 'number' && typeof b.value === 'number' ? win(m.value, b.value) : null,
+          scoutOnly: true,
+          dividerBefore: i === 0,
+        }
+      }),
       {
         label: 'Matches Scouted',
         a: String(entriesA.length),

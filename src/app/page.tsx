@@ -97,7 +97,7 @@ function FilterChip({ active, onClick, children }: { active: boolean; onClick: (
 }
 
 export default function HomePage() {
-  const [season, setSeason] = useState('2025')
+  const [season, setSeason] = useState('2026')
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [teamInput, setTeamInput] = useState('')
@@ -484,13 +484,16 @@ export default function HomePage() {
                   items: [
                     'All event teams in one view with rank, OPR, pit and scout status',
                     'Click Pit ✓ badge to view that team\'s pit scouting data',
-                    'Click scout count badge to view a full match scout summary with ratings, endgame breakdown, and notes',
+                    'Click scout count badge to view a match-by-match scouting summary and notes',
                   ],
                 },
                 {
                   label: 'Match Scouting',
                   items: [
-                    'Auto rating (1–5), Teleop rating (1–5), Endgame selection, and Notes per match',
+                    'Full-screen scouting view with big tap counters for pieces into the CELL, plus LEAVE and PARK',
+                    'Live mode with a match timer that flips from Auto to Teleop automatically',
+                    'Video replay mode for scouting matches after the fact',
+                    'Unsaved counts are kept on the device until submitted',
                     'Every entry attributed to the scout who submitted it',
                     'Scouts can edit their own entries; others\' are read-only',
                     'Admin can edit or delete any scout entry to unlock the slot',

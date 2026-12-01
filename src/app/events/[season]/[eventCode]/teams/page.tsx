@@ -5,35 +5,13 @@ import useSWR from 'swr'
 import { Shield } from 'lucide-react'
 import { useScoutMode } from '@/lib/scout-mode'
 import { calculateOPR } from '@/lib/opr'
-import { getSeasonConfig } from '@/lib/season-config'
+import { getSeasonConfig, summarize, formatFieldValue, latestNote, metricTone } from '@/lib/season-config'
 import { TeamPopover } from '@/components/TeamPopover'
 import type { HybridScheduleResponse, RankingsResponse } from '@/lib/ftc-client'
 import type { MatchScoutEntryWithMatch } from '@/app/api/match-scout/[season]/[eventCode]/route'
 
 const fetcher = (url: string) => fetch(url).then(r => r.json())
 
-
-function avg(vals: (number | null)[]): number | null {
-  const nums = vals.filter((v): v is number => v !== null)
-  return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null
-}
-
-function topEndgame(entries: MatchScoutEntryWithMatch[]): string | null {
-  const counts: Record<string, number> = {}
-  for (const e of entries) {
-    if (e.endgame && e.endgame !== 'None') counts[e.endgame] = (counts[e.endgame] ?? 0) + 1
-  }
-  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-}
-
-function latestNote(entries: MatchScoutEntryWithMatch[]): string | null {
-  return (
-    [...entries]
-      .filter(e => e.notes?.trim())
-      .sort((a, b) => new Date(b.scoutedAt).getTime() - new Date(a.scoutedAt).getTime())[0]
-      ?.notes ?? null
-  )
-}
 
 export default function TeamsPage({
   params,
@@ -42,6 +20,7 @@ export default function TeamsPage({
 }) {
   const { season, eventCode } = use(params)
   const { isScout } = useScoutMode()
+  const seasonConfig = getSeasonConfig(season)
 
   const { data: schedData } = useSWR<HybridScheduleResponse>(
     `/api/ftc/${season}/schedule/${eventCode}/qual/hybrid`,
@@ -130,9 +109,12 @@ export default function TeamsPage({
                     : undefined
                 }
                 nopr={oprInfo?.nopr}
-                avgAuto={avg(entries.map(e => e.autoRating))}
-                avgTeleop={avg(entries.map(e => e.teleopRating))}
-                topEndgame={isScout ? topEndgame(entries) : null}
+                metrics={isScout && entries.length
+                  ? summarize(seasonConfig, entries)
+                      .filter(r => r.value !== null)
+                      .slice(0, 4)
+                      .map(r => ({ label: r.metric.short, display: r.display }))
+                  : undefined}
                 matchCount={isScout ? entries.length : undefined}
                 hasPit={hasPit}
                 latestNote={isScout ? latestNote(entries) : null}
@@ -234,20 +216,16 @@ export default function TeamsPage({
       {scoutTeam !== null && (() => {
         const entries = allMatchScout?.[String(scoutTeam)] ?? []
         const teamName = teams.find(t => t.teamNumber === scoutTeam)?.teamName
-        const autoAvg = avg(entries.map(e => e.autoRating))
-        const teleopAvg = avg(entries.map(e => e.teleopRating))
-        const endgameCounts: Record<string, number> = {}
-        for (const e of entries) {
-          if (e.endgame) endgameCounts[e.endgame] = (endgameCounts[e.endgame] ?? 0) + 1
-        }
-        const noteEntries = entries.filter(e => e.notes?.trim())
+        const results = summarize(seasonConfig, entries)
+        const byMatch = [...entries].sort((a, b) => a.matchNumber - b.matchNumber)
+        const noteEntries = byMatch.filter(e => e.notes?.trim() && e.notes !== 'no notes taken')
         return (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
             onClick={() => setScoutTeam(null)}
           >
             <div
-              className="bg-zinc-900 border border-zinc-700 rounded-xl w-full max-w-sm mx-4 overflow-hidden shadow-2xl"
+              className="bg-zinc-900 border border-zinc-700 rounded-xl w-full max-w-md mx-4 overflow-hidden shadow-2xl"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
@@ -262,38 +240,42 @@ export default function TeamsPage({
                 >✕</button>
               </div>
               <div className="px-4 py-3 max-h-[70vh] overflow-y-auto flex flex-col gap-4">
-                {(autoAvg !== null || teleopAvg !== null) && (
-                  <div className="flex gap-6">
-                    {autoAvg !== null && (
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-[10px] text-zinc-500 uppercase tracking-wider">Auto</span>
-                        <span className="text-sm font-mono text-sky-400">
-                          {autoAvg.toFixed(1)}<span className="text-zinc-600">/5</span>
+                {entries.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {results.map(({ metric, value, display }) => (
+                      <div key={metric.key} className="rounded-md bg-zinc-800/50 px-2 py-1.5" title={metric.label}>
+                        <span className="text-[10px] text-zinc-500 uppercase tracking-wider block">{metric.short}</span>
+                        <span className={`text-sm font-mono font-semibold ${value === null ? 'text-zinc-700' : metricTone(metric, value)}`}>
+                          {display}
                         </span>
                       </div>
-                    )}
-                    {teleopAvg !== null && (
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-[10px] text-zinc-500 uppercase tracking-wider">Teleop</span>
-                        <span className="text-sm font-mono text-purple-400">
-                          {teleopAvg.toFixed(1)}<span className="text-zinc-600">/5</span>
-                        </span>
-                      </div>
-                    )}
+                    ))}
                   </div>
                 )}
-                {Object.keys(endgameCounts).length > 0 && (
-                  <div>
-                    <span className="text-[10px] text-zinc-500 uppercase tracking-wider block mb-1.5">Endgame</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(endgameCounts)
-                        .sort((a, b) => b[1] - a[1])
-                        .map(([eg, count]) => (
-                          <span key={eg} className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">
-                            {eg} ×{count}
-                          </span>
+                {byMatch.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[11px]">
+                      <thead>
+                        <tr className="text-zinc-500">
+                          <th className="text-left font-medium py-1 pr-2">Match</th>
+                          {seasonConfig.matchFields.map(f => (
+                            <th key={f.key} className="text-right font-medium py-1 px-1 whitespace-nowrap">{f.short}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {byMatch.map(e => (
+                          <tr key={e.matchNumber} className="border-t border-zinc-800">
+                            <td className="py-1 pr-2 font-mono text-sky-500 whitespace-nowrap">
+                              Q{e.matchNumber}{e.source === 'video' && <span className="text-zinc-600" title="Scouted from video"> ▶</span>}
+                            </td>
+                            {seasonConfig.matchFields.map(f => (
+                              <td key={f.key} className="py-1 px-1 text-right font-mono text-zinc-300">{formatFieldValue(f, e[f.key])}</td>
+                            ))}
+                          </tr>
                         ))}
-                    </div>
+                      </tbody>
+                    </table>
                   </div>
                 )}
                 {noteEntries.length > 0 && (
@@ -312,7 +294,7 @@ export default function TeamsPage({
                     </div>
                   </div>
                 )}
-                {noteEntries.length === 0 && autoAvg === null && (
+                {entries.length === 0 && (
                   <p className="text-zinc-600 text-sm text-center py-4">No scouting data yet.</p>
                 )}
               </div>

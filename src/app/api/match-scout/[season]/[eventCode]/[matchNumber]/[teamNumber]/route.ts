@@ -1,14 +1,9 @@
 import { del, list, put } from '@vercel/blob'
 import type { NextRequest } from 'next/server'
 
-export interface MatchScoutEntry {
-  autoRating: number | null
-  teleopRating: number | null
-  endgame: string
-  notes: string
-  scoutedAt: string
-  scoutedBy?: string
-}
+import type { MatchScoutEntry } from '@/lib/season-config'
+
+export type { MatchScoutEntry }
 
 type Ctx = { params: Promise<{ season: string; eventCode: string; matchNumber: string; teamNumber: string }> }
 

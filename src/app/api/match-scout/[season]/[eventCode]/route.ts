@@ -1,18 +1,9 @@
 import { list } from '@vercel/blob'
 import type { NextRequest } from 'next/server'
 
-interface MatchScoutEntry {
-  autoRating: number | null
-  teleopRating: number | null
-  endgame: string
-  notes: string
-  scoutedAt: string
-  scoutedBy?: string
-}
+import type { MatchScoutEntry, MatchScoutEntryWithMatch } from '@/lib/season-config'
 
-export interface MatchScoutEntryWithMatch extends MatchScoutEntry {
-  matchNumber: number
-}
+export type { MatchScoutEntryWithMatch }
 
 type Ctx = { params: Promise<{ season: string; eventCode: string }> }
 

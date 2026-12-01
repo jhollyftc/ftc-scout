@@ -9,9 +9,8 @@ export interface TeamPopoverData {
   rank?: number
   record?: string
   nopr?: number
-  avgAuto?: number | null
-  avgTeleop?: number | null
-  topEndgame?: string | null
+  /** Season scouting metrics to show (label + formatted value) */
+  metrics?: { label: string; display: string }[]
   matchCount?: number
   hasPit?: boolean
   latestNote?: string | null
@@ -32,9 +31,7 @@ export function TeamPopover({
   rank,
   record,
   nopr,
-  avgAuto,
-  avgTeleop,
-  topEndgame,
+  metrics,
   matchCount,
   hasPit,
   latestNote,
@@ -79,14 +76,10 @@ export function TeamPopover({
     }
   }, [open])
 
-  const avgRating =
-    avgAuto != null && avgTeleop != null ? (avgAuto + avgTeleop) / 2 : null
-
   const hasScoutData =
     matchCount !== undefined ||
     hasPit !== undefined ||
-    avgRating !== null ||
-    topEndgame ||
+    (metrics && metrics.length > 0) ||
     latestNote
 
   return (
@@ -163,24 +156,12 @@ export function TeamPopover({
                     <div className="text-zinc-300 font-mono">{matchCount}</div>
                   </div>
                 )}
-                {avgAuto != null && (
-                  <div>
-                    <div className="text-[10px] text-zinc-600">Avg Auto</div>
-                    <div className="text-zinc-300 font-mono">{avgAuto.toFixed(1)}</div>
+                {metrics?.map(m => (
+                  <div key={m.label}>
+                    <div className="text-[10px] text-zinc-600">{m.label}</div>
+                    <div className="text-zinc-300 font-mono">{m.display}</div>
                   </div>
-                )}
-                {avgTeleop != null && (
-                  <div>
-                    <div className="text-[10px] text-zinc-600">Avg Teleop</div>
-                    <div className="text-zinc-300 font-mono">{avgTeleop.toFixed(1)}</div>
-                  </div>
-                )}
-                {topEndgame && (
-                  <div className="col-span-2">
-                    <div className="text-[10px] text-zinc-600">Top Endgame</div>
-                    <div className="text-zinc-300">{topEndgame}</div>
-                  </div>
-                )}
+                ))}
               </div>
               {latestNote && (
                 <div className="mt-1.5">

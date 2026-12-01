@@ -27,6 +27,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Shield, Download, GripVertical, ChevronDown } from 'lucide-react'
 import { useScoutMode } from '@/lib/scout-mode'
 import { calculateOPR } from '@/lib/opr'
+import { getSeasonConfig, primaryMetric, metricTone } from '@/lib/season-config'
 import type { HybridScheduleResponse, RankingsResponse } from '@/lib/ftc-client'
 import type { PickEntry, PickColumn } from '@/app/api/picklist/[season]/[eventCode]/[listId]/route'
 import type { MatchScoutEntryWithMatch } from '@/app/api/match-scout/[season]/[eventCode]/route'
@@ -41,11 +42,6 @@ const COLUMN_META: Record<PickColumn, { label: string; mobileLabel: string; bord
   tier2:         { label: 'Tier 2',        mobileLabel: 'Tier 2', border: 'border-purple-500/40', header: 'bg-purple-500/10 text-purple-300' },
   dnp:           { label: 'Do Not Pick',   mobileLabel: 'DNP',    border: 'border-red-500/40',    header: 'bg-red-500/10 text-red-400' },
   uncategorized: { label: 'Uncategorized', mobileLabel: 'Uncat',  border: 'border-zinc-700',      header: 'bg-zinc-800 text-zinc-400' },
-}
-
-function avg(vals: (number | null)[]): number | null {
-  const nums = vals.filter((v): v is number => v !== null)
-  return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null
 }
 
 function mergeLists(allLists: Record<string, PickEntry[]>, teamNumbers: number[]): PickEntry[] {
@@ -120,17 +116,10 @@ interface TeamInfo {
   nopr?: number
   autoOpr?: number
   teleopOpr?: number
-  avgRating?: number | null
+  /** Headline scouting metric, already formatted, e.g. "CELL 12.4" */
+  primaryBadge?: { text: string; tone: string } | null
   hasPit?: boolean
   notesCount: number
-}
-
-function ratingColor(rating: number): string {
-  if (rating >= 4.5) return 'text-emerald-400'
-  if (rating >= 3.5) return 'text-green-400'
-  if (rating >= 2.5) return 'text-yellow-400'
-  if (rating >= 1.5) return 'text-orange-400'
-  return 'text-red-400'
 }
 
 function TeamCard({
@@ -178,9 +167,9 @@ function TeamCard({
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-0.5">
                 <span className="font-mono font-bold text-base text-zinc-100">{info.teamNumber}</span>
-                {info.avgRating != null && (
-                  <span className={`text-sm font-semibold ${ratingColor(info.avgRating)}`}>
-                    ★ {info.avgRating.toFixed(1)}
+                {info.primaryBadge && (
+                  <span className={`text-sm font-semibold ${info.primaryBadge.tone}`}>
+                    {info.primaryBadge.text}
                   </span>
                 )}
               </div>
@@ -345,6 +334,7 @@ export default function PickListPage({
   params: Promise<{ season: string; eventCode: string }>
 }) {
   const { season, eventCode } = use(params)
+  const seasonConfig = getSeasonConfig(season)
   const { isScout, isAdmin, scoutName } = useScoutMode()
 
   const [view, setView] = useState<'personal' | 'primary'>('personal')
@@ -422,9 +412,8 @@ export default function PickListPage({
     for (const { teamNumber, teamName } of allTeams) {
       const rankInfo = rankData?.rankings.find(r => r.teamNumber === teamNumber)
       const entries = allMatchScout?.[String(teamNumber)] ?? []
-      const autoAvg = avg(entries.map(e => e.autoRating))
-      const teleopAvg = avg(entries.map(e => e.teleopRating))
-      const avgRat = avg([autoAvg, teleopAvg])
+      const headline = primaryMetric(seasonConfig)
+      const headlineValue = headline && entries.length ? headline.compute(entries) : null
       m.set(teamNumber, {
         teamNumber,
         teamName,
@@ -432,13 +421,15 @@ export default function PickListPage({
         nopr: opr[teamNumber]?.nopr,
         autoOpr: opr[teamNumber]?.auto,
         teleopOpr: opr[teamNumber]?.teleop,
-        avgRating: avgRat,
+        primaryBadge: headline && headlineValue !== null
+          ? { text: `${headline.short} ${headline.format(headlineValue)}`, tone: metricTone(headline, headlineValue) }
+          : null,
         hasPit: pitData ? String(teamNumber) in pitData : undefined,
         notesCount: entries.filter(e => e.notes?.trim()).length,
       })
     }
     return m
-  }, [allTeams, rankData, opr, pitData, allMatchScout])
+  }, [allTeams, rankData, opr, pitData, allMatchScout, seasonConfig])
 
   // Must be defined BEFORE the init effect so it runs first when listId changes.
   // React runs effects in definition order; if this came after, initialized

@@ -7,7 +7,11 @@ import { useSearchParams } from 'next/navigation'
 import { ChevronLeft, ChevronRight, ArrowUpDown } from 'lucide-react'
 import { useScoutMode } from '@/lib/scout-mode'
 import { calculateOPR, type TeamOPR } from '@/lib/opr'
-import { getSeasonConfig } from '@/lib/season-config'
+import {
+  getSeasonConfig, summarize, primaryValue, primaryMetric, metricTone, formatFieldValue, latestNote,
+  type SeasonConfig, type MetricResult,
+} from '@/lib/season-config'
+import { MatchScoutSheet } from '@/components/MatchScoutSheet'
 import type { HybridScheduleResponse, HybridMatch, RankingsResponse } from '@/lib/ftc-client'
 import type { MatchScoutEntry } from '@/app/api/match-scout/[season]/[eventCode]/[matchNumber]/[teamNumber]/route'
 import type { MatchScoutEntryWithMatch } from '@/app/api/match-scout/[season]/[eventCode]/route'
@@ -17,47 +21,51 @@ import type { AlliancePick } from '@/app/api/alliance/[season]/[eventCode]/route
 
 const fetcher = (url: string) => fetch(url).then(r => r.json())
 
-const EMPTY_ENTRY: MatchScoutEntry = {
-  autoRating: null,
-  teleopRating: null,
-  endgame: '',
-  notes: '',
-  scoutedAt: '',
-}
-
-function RatingButtons({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+function EntrySummary({ config, entry }: { config: SeasonConfig; entry: MatchScoutEntry }) {
   return (
-    <div className="flex gap-1">
-      {[1, 2, 3, 4, 5].map(n => (
-        <button
-          key={n}
-          onClick={() => onChange(value === n ? null : n)}
-          className={`w-7 h-7 rounded text-xs font-semibold border transition-colors ${
-            value === n
-              ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
-              : 'border-zinc-700 text-zinc-500 hover:border-zinc-500 hover:text-zinc-300'
-          }`}
-        >
-          {n}
-        </button>
-      ))}
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap gap-1">
+        {config.matchFields.map(f => {
+          const v = entry[f.key]
+          const display = formatFieldValue(f, v)
+          const off = display === '—' || display === '✗' || display === '0'
+          return (
+            <span
+              key={f.key}
+              className={`text-[10px] px-1.5 py-0.5 rounded ${off ? 'bg-zinc-800/60 text-zinc-500' : 'bg-sky-500/10 text-sky-300'}`}
+            >
+              {f.short} <span className="font-mono font-semibold">{display}</span>
+            </span>
+          )
+        })}
+      </div>
+      {entry.notes && entry.notes !== 'no notes taken' && (
+        <p className="text-xs text-zinc-500 leading-relaxed">{entry.notes}</p>
+      )}
+      <p className="text-[10px] text-zinc-600">
+        {entry.scoutedBy ?? 'unknown'}
+        {entry.source === 'video' && ' · from video'}
+        {entry.scoutedAt && ` · ${new Date(entry.scoutedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+      </p>
     </div>
   )
 }
 
 function TeamScoutCard({
-  team, season, eventCode, matchNumber, color, endgameOptions,
-  assignedScout, scoutNames, onAssign,
+  team, season, eventCode, matchNumber, color, config, matchPlayed,
+  assignedScout, scoutNames, onAssign, onSaved,
 }: {
   team: HybridMatch['teams'][number]
   season: string
   eventCode: string
   matchNumber: number
   color: 'red' | 'blue'
-  endgameOptions: string[]
+  config: SeasonConfig
+  matchPlayed: boolean
   assignedScout: string | null
   scoutNames?: string[]
   onAssign?: (name: string | null) => void
+  onSaved?: () => void
 }) {
   const { scoutName, isAdmin } = useScoutMode()
   const { data: saved, mutate } = useSWR<MatchScoutEntry | null>(
@@ -65,56 +73,29 @@ function TeamScoutCard({
     fetcher,
     { fallbackData: null, revalidateOnFocus: false, revalidateOnReconnect: false }
   )
+  const [sheetOpen, setSheetOpen] = useState(false)
 
   const isMine = !!saved && saved.scoutedBy === scoutName
   const isLocked = !!saved && !isMine && !isAdmin
-
-  const [form, setForm] = useState<MatchScoutEntry>(saved ?? EMPTY_ENTRY)
-  const [saving, setSaving] = useState(false)
-  const [savedOk, setSavedOk] = useState(false)
-
-  useEffect(() => { if (saved) setForm(saved) }, [saved])
-
-  function set<K extends keyof MatchScoutEntry>(key: K, value: MatchScoutEntry[K]) {
-    setForm(f => ({ ...f, [key]: value }))
-    setSavedOk(false)
-  }
-
-  async function handleSave() {
-    setSaving(true)
-    const entry: MatchScoutEntry = {
-      ...form,
-      notes: form.notes.trim() || 'no notes taken',
-      scoutedAt: new Date().toISOString(),
-      scoutedBy: scoutName ?? 'unknown',
-    }
-    mutate(entry, { revalidate: false })
-    try {
-      await fetch(`/api/match-scout/${season}/${eventCode}/${matchNumber}/${team.teamNumber}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entry),
-      })
-      setSavedOk(true)
-    } finally {
-      setSaving(false)
-    }
-  }
+  const isAssignedToMe = !!assignedScout && assignedScout === scoutName
 
   async function handleDelete() {
+    if (!confirm(`Delete ${saved?.scoutedBy ?? 'this'} entry for ${team.teamNumber} in Q${matchNumber}?`)) return
     await fetch(`/api/match-scout/${season}/${eventCode}/${matchNumber}/${team.teamNumber}`, {
       method: 'DELETE',
     })
     mutate(null, { revalidate: false })
-    setForm(EMPTY_ENTRY)
-    setSavedOk(false)
+    onSaved?.()
   }
 
   const borderColor = color === 'red' ? 'border-red-500/20' : 'border-blue-500/20'
   const headerColor = color === 'red' ? 'text-red-400' : 'text-blue-400'
+  const buttonColor = color === 'red'
+    ? 'border-red-500/40 bg-red-500/15 text-red-200 hover:bg-red-500/25'
+    : 'border-blue-500/40 bg-blue-500/15 text-blue-200 hover:bg-blue-500/25'
 
   return (
-    <div className={`rounded-lg border ${borderColor} bg-zinc-900/50 p-3 flex flex-col gap-3`}>
+    <div className={`rounded-lg border ${borderColor} ${isAssignedToMe ? 'ring-1 ring-sky-500/40' : ''} bg-zinc-900/50 p-3 flex flex-col gap-3`}>
       {/* Header: team number + assignment badge/dropdown */}
       <div className="flex items-start justify-between gap-2">
         <div>
@@ -129,11 +110,11 @@ function TeamScoutCard({
         <div className="flex flex-col items-end gap-1 shrink-0">
           {assignedScout && (
             <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-              assignedScout === scoutName
+              isAssignedToMe
                 ? 'bg-sky-900/50 text-sky-400'
                 : 'bg-zinc-800 text-zinc-500'
             }`}>
-              {assignedScout === scoutName ? 'You' : assignedScout}
+              {isAssignedToMe ? 'You' : assignedScout}
             </span>
           )}
           {isAdmin && scoutNames && (
@@ -149,89 +130,47 @@ function TeamScoutCard({
         </div>
       </div>
 
-      {isLocked ? (
-        /* Read-only view for another scout's entry */
-        <div className="rounded border border-zinc-800 bg-zinc-800/40 px-2.5 py-2 flex flex-col gap-1.5">
-          <p className="text-[10px] text-zinc-600 mb-0.5">
-            Scouted by <span className="text-zinc-400">{saved?.scoutedBy}</span>
-          </p>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] text-zinc-600 w-14">Auto</span>
-            <span className="text-xs text-zinc-400 font-mono">{saved?.autoRating ?? '—'}/5</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] text-zinc-600 w-14">Teleop</span>
-            <span className="text-xs text-zinc-400 font-mono">{saved?.teleopRating ?? '—'}/5</span>
-          </div>
-          {saved?.endgame && (
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] text-zinc-600 w-14">Endgame</span>
-              <span className="text-xs text-zinc-400">{saved.endgame}</span>
-            </div>
-          )}
-          {saved?.notes && (
-            <p className="text-xs text-zinc-500 leading-relaxed mt-0.5">{saved.notes}</p>
-          )}
+      {saved ? (
+        <div className="rounded border border-zinc-800 bg-zinc-800/40 px-2.5 py-2">
+          <EntrySummary config={config} entry={saved} />
         </div>
       ) : (
-        <>
-          {/* Admin banner when editing someone else's entry */}
-          {isAdmin && saved && !isMine && (
-            <div className="flex items-center justify-between -mb-1">
-              <span className="text-[10px] text-amber-600">Editing {saved.scoutedBy}&apos;s entry</span>
-              <button
-                onClick={handleDelete}
-                className="text-[10px] text-red-500 hover:text-red-400 transition-colors"
-              >
-                Delete submission
-              </button>
-            </div>
-          )}
-          <div>
-            <p className="text-[10px] text-zinc-500 mb-1">Auto (1–5)</p>
-            <RatingButtons value={form.autoRating} onChange={v => set('autoRating', v)} />
-          </div>
-          <div>
-            <p className="text-[10px] text-zinc-500 mb-1">Teleop (1–5)</p>
-            <RatingButtons value={form.teleopRating} onChange={v => set('teleopRating', v)} />
-          </div>
-          <div>
-            <p className="text-[10px] text-zinc-500 mb-1">Endgame</p>
-            <select
-              value={form.endgame}
-              onChange={e => set('endgame', e.target.value)}
-              className="w-full h-7 px-2 text-xs rounded border border-zinc-700 bg-zinc-900 text-zinc-200 focus:outline-none focus:border-sky-500 appearance-none"
-            >
-              <option value="">— select —</option>
-              {endgameOptions.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </div>
-          <div>
-            <p className="text-[10px] text-zinc-500 mb-1">Notes</p>
-            <textarea
-              value={form.notes}
-              onChange={e => set('notes', e.target.value)}
-              placeholder="Observations…"
-              rows={2}
-              className="w-full px-2 py-1.5 text-xs rounded border border-zinc-700 bg-zinc-900 text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-sky-500 resize-none"
-            />
-          </div>
-          <div className="flex items-center gap-2">
+        <p className="text-[11px] text-zinc-600 italic">Not scouted yet</p>
+      )}
+
+      {!isLocked && (
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setSheetOpen(true)}
+            className={`flex-1 h-10 rounded-md border text-sm font-semibold transition-colors ${buttonColor}`}
+          >
+            {saved ? (isMine ? 'Edit my entry' : `Edit ${saved.scoutedBy ?? ''}'s entry`) : 'Scout this robot'}
+          </button>
+          {isAdmin && saved && (
             <button
-              onClick={handleSave}
-              disabled={saving}
-              className="h-7 px-3 text-xs rounded border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors disabled:opacity-40"
+              onClick={handleDelete}
+              className="h-10 px-2.5 text-[11px] rounded-md border border-zinc-800 text-red-500 hover:text-red-400 hover:border-red-500/40 transition-colors"
             >
-              {saving ? 'Saving…' : saved ? 'Update' : 'Save'}
+              Delete
             </button>
-            {savedOk && <span className="text-[10px] text-green-400">Saved ✓</span>}
-            {saved?.scoutedAt && !savedOk && (
-              <span className="text-[10px] text-zinc-600">
-                {new Date(saved.scoutedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            )}
-          </div>
-        </>
+          )}
+        </div>
+      )}
+
+      {sheetOpen && (
+        <MatchScoutSheet
+          config={config}
+          season={season}
+          eventCode={eventCode}
+          matchNumber={matchNumber}
+          team={team}
+          color={color}
+          saved={saved ?? null}
+          matchPlayed={matchPlayed}
+          scoutName={scoutName}
+          onClose={() => setSheetOpen(false)}
+          onSaved={entry => { mutate(entry, { revalidate: false }); onSaved?.() }}
+        />
       )}
     </div>
   )
@@ -239,18 +178,22 @@ function TeamScoutCard({
 
 // ── Scout Board ──────────────────────────────────────────────────────────────
 
-type BoardSortKey = 'team' | 'avgAuto' | 'avgTeleop' | 'avgRating' | 'nopr' | 'scouted'
+// 'team' | 'nopr' | 'scouted' | any season metric key
+type BoardSortKey = string
 
 interface BoardRow {
   teamNumber: number
   teamName: string
-  avgAuto: number | null
-  avgTeleop: number | null
-  avgRating: number | null
+  metrics: MetricResult[]
+  primary: number | null
   nopr: number | null
-  topEndgame: string | null
   scouted: number
   latestNote: string | null
+}
+
+function metricNumber(row: BoardRow, key: string): number | null {
+  const v = row.metrics.find(m => m.metric.key === key)?.value
+  return typeof v === 'number' ? v : null
 }
 
 interface PanelRow {
@@ -327,30 +270,16 @@ function InlineCompare({
       b: oprB ? oprB.teleop.toFixed(1) : '—',
       winner: winSide(oprA?.teleop ?? null, oprB?.teleop ?? null),
     },
-    {
-      label: 'Scout Auto',
-      a: rowA.avgAuto?.toFixed(1) ?? '—',
-      b: rowB.avgAuto?.toFixed(1) ?? '—',
-      winner: winSide(rowA.avgAuto, rowB.avgAuto),
-      divider: true,
-    },
-    {
-      label: 'Scout Teleop',
-      a: rowA.avgTeleop?.toFixed(1) ?? '—',
-      b: rowB.avgTeleop?.toFixed(1) ?? '—',
-      winner: winSide(rowA.avgTeleop, rowB.avgTeleop),
-    },
-    {
-      label: 'Avg Rating',
-      a: rowA.avgRating?.toFixed(2) ?? '—',
-      b: rowB.avgRating?.toFixed(2) ?? '—',
-      winner: winSide(rowA.avgRating, rowB.avgRating),
-    },
-    {
-      label: 'Endgame',
-      a: rowA.topEndgame ?? '—',
-      b: rowB.topEndgame ?? '—',
-    },
+    ...rowA.metrics.map((m, i): PanelRow => {
+      const b = rowB.metrics[i]
+      return {
+        label: m.metric.short,
+        a: m.display,
+        b: b.display,
+        winner: typeof m.value === 'number' && typeof b.value === 'number' ? winSide(m.value, b.value) : null,
+        divider: i === 0,
+      }
+    }),
     {
       label: 'Scouted',
       a: String(rowA.scouted),
@@ -457,7 +386,7 @@ function ScoutBoard({
 
   const opr = useMemo(() => calculateOPR(schedule), [schedule])
 
-  const [sortKey, setSortKey] = useState<BoardSortKey>('avgRating')
+  const [sortKey, setSortKey] = useState<BoardSortKey>(() => getSeasonConfig(season).primaryMetric)
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [compareTeams, setCompareTeams] = useState<string[]>([])
   const [notesTeam, setNotesTeam] = useState<string | null>(null)
@@ -493,72 +422,43 @@ function ScoutBoard({
     return result.sort((a, b) => a.teamNumber - b.teamNumber)
   }, [schedule])
 
+  const config = getSeasonConfig(season)
+  const primary = primaryMetric(config)
+
   const rows = useMemo((): BoardRow[] => {
     return teams.map(team => {
-      const key = String(team.teamNumber)
-      const entries = allMatchScout?.[key] ?? []
-
-      const autoRatings = entries.map(e => e.autoRating).filter((r): r is number => r !== null)
-      const teleopRatings = entries.map(e => e.teleopRating).filter((r): r is number => r !== null)
-
-      const avgAuto = autoRatings.length
-        ? autoRatings.reduce((a, b) => a + b, 0) / autoRatings.length
-        : null
-      const avgTeleop = teleopRatings.length
-        ? teleopRatings.reduce((a, b) => a + b, 0) / teleopRatings.length
-        : null
-      const ratingCount = (avgAuto !== null ? 1 : 0) + (avgTeleop !== null ? 1 : 0)
-      const avgRating = ratingCount > 0
-        ? ((avgAuto ?? 0) + (avgTeleop ?? 0)) / ratingCount
-        : null
-
-      const endgameCounts: Record<string, number> = {}
-      for (const e of entries) {
-        if (e.endgame && e.endgame !== 'None') {
-          endgameCounts[e.endgame] = (endgameCounts[e.endgame] ?? 0) + 1
-        }
-      }
-      const topEndgame = Object.entries(endgameCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-      const nopr = opr[team.teamNumber]?.nopr ?? null
-      const latestNote = [...entries]
-        .filter(e => e.notes?.trim())
-        .sort((a, b) => new Date(b.scoutedAt).getTime() - new Date(a.scoutedAt).getTime())[0]?.notes ?? null
-
+      const entries = allMatchScout?.[String(team.teamNumber)] ?? []
       return {
         teamNumber: team.teamNumber,
         teamName: team.teamName,
-        avgAuto,
-        avgTeleop,
-        avgRating,
-        nopr,
-        topEndgame,
+        metrics: summarize(config, entries),
+        primary: primaryValue(config, entries),
+        nopr: opr[team.teamNumber]?.nopr ?? null,
         scouted: entries.length,
-        latestNote,
+        latestNote: latestNote(entries),
       }
     })
-  }, [teams, allMatchScout, opr])
+  }, [teams, allMatchScout, opr, config])
 
   const sorted = useMemo(() => {
     return [...rows].sort((a, b) => {
       let av: number, bv: number
       switch (sortKey) {
         case 'team': av = a.teamNumber; bv = b.teamNumber; break
-        case 'avgAuto': av = a.avgAuto ?? -1; bv = b.avgAuto ?? -1; break
-        case 'avgTeleop': av = a.avgTeleop ?? -1; bv = b.avgTeleop ?? -1; break
         case 'nopr': av = a.nopr ?? -1; bv = b.nopr ?? -1; break
         case 'scouted': av = a.scouted; bv = b.scouted; break
-        case 'avgRating': default: av = a.avgRating ?? -1; bv = b.avgRating ?? -1; break
+        default: av = metricNumber(a, sortKey) ?? -1; bv = metricNumber(b, sortKey) ?? -1; break
       }
       return sortDir === 'asc' ? av - bv : bv - av
     })
   }, [rows, sortKey, sortDir])
 
   const calibration = useMemo(() => {
-    const withBoth = rows.filter(r => r.nopr !== null && r.avgRating !== null)
+    const withBoth = rows.filter(r => r.nopr !== null && r.primary !== null)
     if (withBoth.length < 4) return {} as Record<number, string | null>
     const threshold = Math.max(3, Math.round(withBoth.length * 0.2))
     const byNopr = [...withBoth].sort((a, b) => (b.nopr ?? 0) - (a.nopr ?? 0))
-    const byScout = [...withBoth].sort((a, b) => (b.avgRating ?? 0) - (a.avgRating ?? 0))
+    const byScout = [...withBoth].sort((a, b) => (b.primary ?? 0) - (a.primary ?? 0))
     const noprRank = new Map(byNopr.map((r, i) => [r.teamNumber, i + 1]))
     const scoutRank = new Map(byScout.map((r, i) => [r.teamNumber, i + 1]))
     const result: Record<number, string | null> = {}
@@ -580,12 +480,13 @@ function ScoutBoard({
     : null
   const showPanel = compareRowA !== null && compareRowB !== null
 
-  function SortTh({ label, col, className }: { label: string; col: BoardSortKey; className?: string }) {
+  function SortTh({ label, col, className, title }: { label: string; col: BoardSortKey; className?: string; title?: string }) {
     const active = sortKey === col
     return (
       <th
         className={`py-2 px-3 text-xs font-medium text-zinc-500 cursor-pointer hover:text-zinc-300 select-none whitespace-nowrap ${className ?? ''}`}
         onClick={() => toggleSort(col)}
+        title={title}
       >
         <span className="flex items-center gap-0.5">
           {label}
@@ -593,12 +494,6 @@ function ScoutBoard({
         </span>
       </th>
     )
-  }
-
-  function Rating({ value }: { value: number | null }) {
-    if (value === null) return <span className="text-zinc-700">—</span>
-    const color = value >= 4 ? 'text-green-400' : value >= 3 ? 'text-sky-300' : 'text-zinc-400'
-    return <span className={`font-mono font-semibold ${color}`}>{value.toFixed(1)}</span>
   }
 
   if (!allMatchScout) {
@@ -615,10 +510,15 @@ function ScoutBoard({
                 <th className="py-2 px-2 w-8" />
                 <SortTh label="Team" col="team" className="text-left" />
                 <SortTh label="Scouted" col="scouted" className="text-right" />
-                <SortTh label="Avg Auto" col="avgAuto" className="text-right" />
-                <SortTh label="Avg Teleop" col="avgTeleop" className="text-right" />
-                <th className="py-2 px-3 text-xs font-medium text-zinc-500 text-left whitespace-nowrap">Endgame</th>
-                <SortTh label="Avg Rating" col="avgRating" className="text-right" />
+                {config.metrics.map(m => (
+                  <SortTh
+                    key={m.key}
+                    label={m.short}
+                    col={m.key}
+                    title={m.label}
+                    className={m.key === primary?.key ? 'text-right text-zinc-300' : 'text-right'}
+                  />
+                ))}
                 <SortTh label="nOPR" col="nopr" className="text-right" />
                 <th className="py-2 px-3 text-xs font-medium text-zinc-500 text-left">Latest Note</th>
               </tr>
@@ -664,26 +564,21 @@ function ScoutBoard({
                     <td className="py-2.5 px-3 text-xs text-right font-mono text-zinc-400">
                       {row.scouted > 0 ? row.scouted : <span className="text-zinc-700">0</span>}
                     </td>
-                    <td className="py-2.5 px-3 text-xs text-right">
-                      <Rating value={row.avgAuto} />
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-right">
-                      <Rating value={row.avgTeleop} />
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-zinc-400">
-                      {row.topEndgame || <span className="text-zinc-700">—</span>}
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-right">
-                      <span className="inline-flex items-center justify-end gap-1">
-                        <Rating value={row.avgRating} />
-                        {calibration[row.teamNumber] && (
-                          <span
-                            title={calibration[row.teamNumber]!}
-                            className="text-[9px] font-bold text-amber-400 bg-amber-400/10 border border-amber-400/20 rounded px-0.5 cursor-help leading-none"
-                          >~</span>
-                        )}
-                      </span>
-                    </td>
+                    {row.metrics.map(({ metric, value, display }) => (
+                      <td key={metric.key} className="py-2.5 px-3 text-xs text-right whitespace-nowrap">
+                        <span className="inline-flex items-center justify-end gap-1">
+                          <span className={`${typeof value === 'number' ? 'font-mono font-semibold' : ''} ${value === null ? 'text-zinc-700' : metricTone(metric, value)}`}>
+                            {display}
+                          </span>
+                          {metric.key === primary?.key && calibration[row.teamNumber] && (
+                            <span
+                              title={calibration[row.teamNumber]!}
+                              className="text-[9px] font-bold text-amber-400 bg-amber-400/10 border border-amber-400/20 rounded px-0.5 cursor-help leading-none"
+                            >~</span>
+                          )}
+                        </span>
+                      </td>
+                    ))}
                     <td className="py-2.5 px-3 text-xs text-right font-mono text-zinc-400">
                       {row.nopr !== null ? row.nopr.toFixed(1) : <span className="text-zinc-700">—</span>}
                     </td>
@@ -705,7 +600,7 @@ function ScoutBoard({
               })}
               {sorted.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-zinc-600 text-xs">No teams found.</td>
+                  <td colSpan={5 + config.metrics.length} className="py-12 text-center text-zinc-600 text-xs">No teams found.</td>
                 </tr>
               )}
             </tbody>
@@ -998,7 +893,7 @@ export default function ScoutPage({
     { refreshInterval: 30_000 }
   )
 
-  const { data: allMatchScout } = useSWR<Record<string, MatchScoutEntryWithMatch[]>>(
+  const { data: allMatchScout, mutate: mutateAllMatchScout } = useSWR<Record<string, MatchScoutEntryWithMatch[]>>(
     `/api/match-scout/${season}/${eventCode}`,
     fetcher,
     { revalidateOnFocus: false, revalidateOnReconnect: false }
@@ -1200,7 +1095,6 @@ export default function ScoutPage({
                       <span className="text-xs text-zinc-500">Pending</span>
                     )}
                   </div>
-                  <span className="text-[10px] text-zinc-700 italic">Fields will update for BioBuzz season</span>
                 </div>
 
                 {match && (
@@ -1215,7 +1109,9 @@ export default function ScoutPage({
                           eventCode={eventCode}
                           matchNumber={match.matchNumber}
                           color="red"
-                          endgameOptions={config.endgameOptions}
+                          config={config}
+                          matchPlayed={isDone}
+                          onSaved={() => mutateAllMatchScout()}
                           assignedScout={assignments?.[`${match.matchNumber}:${t.station}`] ?? null}
                           scoutNames={scoutNames}
                           onAssign={name => handleAssign(match.matchNumber, t.station, name)}
@@ -1232,7 +1128,9 @@ export default function ScoutPage({
                           eventCode={eventCode}
                           matchNumber={match.matchNumber}
                           color="blue"
-                          endgameOptions={config.endgameOptions}
+                          config={config}
+                          matchPlayed={isDone}
+                          onSaved={() => mutateAllMatchScout()}
                           assignedScout={assignments?.[`${match.matchNumber}:${t.station}`] ?? null}
                           scoutNames={scoutNames}
                           onAssign={name => handleAssign(match.matchNumber, t.station, name)}
