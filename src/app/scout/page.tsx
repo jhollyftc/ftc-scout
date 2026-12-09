@@ -36,6 +36,7 @@ function EventRow({ event, highlight }: { event: FTCEvent; highlight?: boolean }
           {event.city ? ` · ${event.city}, ${event.stateprov}` : ''}
           <span className="font-mono text-zinc-600"> · {event.code}</span>
         </p>
+        {!event.published && <span className="inline-block mt-1 text-[10px] uppercase tracking-wide text-amber-400/80">Unpublished</span>}
       </div>
       <ChevronRight className="w-4 h-4 text-zinc-600 shrink-0" />
     </Link>
@@ -62,13 +63,11 @@ export default function ScoutHomePage() {
 
   const today = new Date(new Date().toDateString())
   const novaEvents = (novaData?.events ?? [])
-    .filter(e => e.published)
     .sort((a, b) => a.dateStart.localeCompare(b.dateStart))
   const nextNova = novaEvents.find(e => new Date(e.dateEnd) >= today)
 
   const q = search.trim().toLowerCase()
   const results = q.length < 2 ? [] : (allData?.events ?? [])
-    .filter(e => e.published)
     .filter(e =>
       e.code.toLowerCase().includes(q) ||
       e.name.toLowerCase().includes(q) ||
@@ -110,7 +109,7 @@ export default function ScoutHomePage() {
             {!novaData && <p className="px-4 py-4 text-sm text-zinc-600">Loading…</p>}
             {novaData && novaEvents.length === 0 && (
               <p className="px-4 py-4 text-sm text-zinc-500">
-                No events published for Team {NOVA_PYRA_TEAM} yet. Search for another event below.
+                No events found for Team {NOVA_PYRA_TEAM} yet. Search for another event below.
               </p>
             )}
             {novaEvents.map(e => <EventRow key={e.code} event={e} highlight={e.code === nextNova?.code} />)}

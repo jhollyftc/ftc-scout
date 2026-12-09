@@ -142,7 +142,6 @@ export default function DataHomePage() {
   today.setHours(0, 0, 0, 0)
 
   const novaEvents = (novaData?.events ?? [])
-    .filter(e => e.published)
     .sort((a, b) => new Date(a.dateStart).getTime() - new Date(b.dateStart).getTime())
 
   const nextEvent = novaEvents.find(e => new Date(e.dateEnd) >= today) ?? null
@@ -165,7 +164,6 @@ export default function DataHomePage() {
   }
 
   const filteredAll = (allData?.events ?? [])
-    .filter(e => e.published)
     .filter(e =>
       !search ||
       e.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -289,6 +287,7 @@ export default function DataHomePage() {
                     <Badge className={`text-xs border ${typeBadgeClass(nextEvent.typeName)}`}>
                       {nextEvent.typeName}
                     </Badge>
+                    {!nextEvent.published && <span className="text-[10px] uppercase tracking-wide text-amber-400/80">Unpublished</span>}
                   </div>
                   <h3 className="text-lg font-bold text-zinc-100 group-hover:text-sky-300 transition-colors leading-snug mb-2">
                     {nextEvent.name}
@@ -328,6 +327,7 @@ export default function DataHomePage() {
                     <span className={`text-sm min-w-0 flex-1 truncate ${isNext ? 'text-sky-300 font-medium' : isPast ? 'text-zinc-500' : 'text-zinc-300'}`}>
                       {event.name}
                     </span>
+                    {!event.published && <span className="text-[10px] uppercase tracking-wide text-amber-400/80 shrink-0">Unpublished</span>}
                     <span className={`text-xs shrink-0 ${color}`}>{text}</span>
                     <Badge className={`shrink-0 text-[10px] border ${typeBadgeClass(event.typeName)}`}>
                       {event.typeName}
@@ -339,7 +339,7 @@ export default function DataHomePage() {
           )}
 
           {novaData && novaEvents.length === 0 && (
-            <p className="text-zinc-600 text-sm">No published events for Team {NOVA_PYRA} this season.</p>
+            <p className="text-zinc-600 text-sm">No events for Team {NOVA_PYRA} this season.</p>
           )}
           {!novaData && (
             <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 h-28 animate-pulse" />

@@ -102,7 +102,6 @@ export default function TeamSeasonPage({
 
   const team = teamData?.teams[0]
   const events = (eventsData?.events ?? [])
-    .filter(e => e.published)
     .sort((a, b) => new Date(a.dateStart).getTime() - new Date(b.dateStart).getTime())
 
   const isLoading = teamLoading || eventsLoading

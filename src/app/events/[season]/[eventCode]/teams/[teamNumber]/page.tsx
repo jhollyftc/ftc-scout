@@ -280,7 +280,6 @@ export default function TeamProfilePage({
               </h3>
               <div className="flex flex-col gap-1.5">
                 {eventsData.events
-                  .filter(e => e.published)
                   .sort((a, b) => new Date(a.dateStart).getTime() - new Date(b.dateStart).getTime())
                   .map(e => {
                     const isCurrent = e.code === eventCode
